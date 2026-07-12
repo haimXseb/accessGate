@@ -13,6 +13,7 @@ type WithSize = { readonly width: number; readonly height: number };
 type WithPosition = { readonly x: number; readonly y: number };
 type WithLayout = { readonly layoutMode: "NONE" | "HORIZONTAL" | "VERTICAL" | "GRID" };
 type WithCornerRadius = { readonly cornerRadius: number | symbol };
+interface MinimalStrokesNode { strokes: Paint[]; strokeWeight: number; strokeAlign: "INSIDE" | "OUTSIDE" | "CENTER"; }
 
 function hasChildren(node: SceneNode): node is SceneNode & WithChildren { return "children" in node; }
 function hasSize(node: SceneNode): node is SceneNode & WithSize { return "width" in node; }
@@ -1478,9 +1479,9 @@ const chk_IS_FIGMA_COMPONENT: CheckerFn = (node, _ctx) => {
     ROLE_RADIO_MISSING: "AUTO",
     NO_GROUP_LABEL: "AUTO",
     RADIO_NO_LABEL: "AUTO",
-    MISSING_STATE_FOCUS: "FIGMA_AI",
-    MISSING_STATE_DISABLED: "FIGMA_AI",
-    MISSING_FOCUS_RING: "FIGMA_AI",
+    MISSING_STATE_FOCUS: "AUTO",
+    MISSING_STATE_DISABLED: "AUTO",
+    MISSING_FOCUS_RING: "AUTO",
     COMBOBOX_NO_CHEVRON: "FIGMA_AI",
     SLIDER_VALUE_NOT_VISIBLE: "FIGMA_AI",
     RATING_VALUE_NOT_COMMUNICATED: "FIGMA_AI",
@@ -1812,6 +1813,78 @@ const chk_IS_FIGMA_COMPONENT: CheckerFn = (node, _ctx) => {
     CONTRAST_TEXT_FAIL: async ({ rootNode }) => { setA11yData(rootNode, "wcag-ref", "1.4.3"); setA11yData(rootNode, "contrast-flagged", "true"); figma.ui.postMessage({ type: "REFRESH_SUMMARY_BANNER" }); figma.notify("Contrast fix requires manual color adjustment — issue annotated for Dev Mode.", { timeout: 4000 }); },
     TABS_NO_TAB_ITEMS: async ({ rootNode }) => { setA11yData(rootNode, "aria-role", "tablist"); figma.ui.postMessage({ type: "REFRESH_SUMMARY_BANNER" }); },
     TABS_NO_TABPANEL: async ({ rootNode }) => { setA11yData(rootNode, "tab-panel-note", "Add role=tabpanel to the content panel"); figma.ui.postMessage({ type: "REFRESH_SUMMARY_BANNER" }); },
+    MISSING_FOCUS_RING: async ({ rootNode }) => {
+      const target = rootNode as unknown as Record<string, unknown>;
+      if (!target || typeof target.strokes === "undefined") { figma.notify("Node does not support strokes.", { error: true, timeout: 3000 }); return; }
+      (target as unknown as MinimalStrokesNode).strokes = [{ type: "SOLID", color: { r: 0.2, g: 0.4, b: 1 }, opacity: 1 }];
+      (target as unknown as MinimalStrokesNode).strokeWeight = 2;
+      (target as unknown as MinimalStrokesNode).strokeAlign = "OUTSIDE";
+      figma.commitUndo();
+      figma.notify("✓ Focus ring added (2px blue outside stroke).", { timeout: 3000 });
+      figma.ui.postMessage({ type: "REFRESH_SUMMARY_BANNER" });
+    },
+    MISSING_STATE_FOCUS: async ({ rootNode }) => {
+      const node = rootNode;
+      if (node.type === "COMPONENT" && node.parent && node.parent.type === "COMPONENT_SET") {
+        const set = node.parent as ComponentSetNode;
+        const clone = node.clone();
+        clone.name = node.name.replace(/State=[^,]+/, "State=Focus");
+        if (clone.name === node.name) clone.name = node.name + ", State=Focus";
+        const cloneTarget = clone as unknown as Record<string, unknown>;
+        (cloneTarget as unknown as MinimalStrokesNode).strokes = [{ type: "SOLID", color: { r: 0.2, g: 0.4, b: 1 }, opacity: 1 }];
+        (cloneTarget as unknown as MinimalStrokesNode).strokeWeight = 2;
+        (cloneTarget as unknown as MinimalStrokesNode).strokeAlign = "OUTSIDE";
+        set.appendChild(clone);
+        figma.commitUndo();
+        figma.notify("✓ Focus variant added to component set.", { timeout: 3000 });
+      } else if (node.type === "COMPONENT") {
+        const parent = node.parent!;
+        const idx = parent.children.indexOf(node as SceneNode);
+        node.name = "State=Default";
+        const clone = node.clone();
+        clone.name = "State=Focus";
+        const cloneTarget = clone as unknown as Record<string, unknown>;
+        (cloneTarget as unknown as MinimalStrokesNode).strokes = [{ type: "SOLID", color: { r: 0.2, g: 0.4, b: 1 }, opacity: 1 }];
+        (cloneTarget as unknown as MinimalStrokesNode).strokeWeight = 2;
+        (cloneTarget as unknown as MinimalStrokesNode).strokeAlign = "OUTSIDE";
+        const componentSet = figma.combineAsVariants([node, clone], parent as FrameNode, idx);
+        componentSet.name = node.name.replace(/State=Default/, "").replace(/,\s*$/, "").trim() || "Component";
+        figma.commitUndo();
+        figma.notify("✓ Created component set with Default + Focus variants.", { timeout: 3000 });
+      } else {
+        setA11yData(rootNode, "wcag-ref", "2.4.7");
+        figma.notify("Node is not a component — annotated for developer reference.", { timeout: 3000 });
+      }
+      figma.ui.postMessage({ type: "REFRESH_SUMMARY_BANNER" });
+    },
+    MISSING_STATE_DISABLED: async ({ rootNode }) => {
+      const node = rootNode;
+      if (node.type === "COMPONENT" && node.parent && node.parent.type === "COMPONENT_SET") {
+        const set = node.parent as ComponentSetNode;
+        const clone = node.clone();
+        clone.name = node.name.replace(/State=[^,]+/, "State=Disabled");
+        if (clone.name === node.name) clone.name = node.name + ", State=Disabled";
+        clone.opacity = 0.4;
+        set.appendChild(clone);
+        figma.commitUndo();
+        figma.notify("✓ Disabled variant added (40% opacity).", { timeout: 3000 });
+      } else if (node.type === "COMPONENT") {
+        const parent = node.parent!;
+        const idx = parent.children.indexOf(node as SceneNode);
+        node.name = "State=Default";
+        const clone = node.clone();
+        clone.name = "State=Disabled";
+        clone.opacity = 0.4;
+        const componentSet = figma.combineAsVariants([node, clone], parent as FrameNode, idx);
+        componentSet.name = node.name.replace(/State=Default/, "").replace(/,\s*$/, "").trim() || "Component";
+        figma.commitUndo();
+        figma.notify("✓ Created component set with Default + Disabled variants.", { timeout: 3000 });
+      } else {
+        setA11yData(rootNode, "wcag-ref", "1.4.11");
+        figma.notify("Node is not a component — annotated for developer reference.", { timeout: 3000 });
+      }
+      figma.ui.postMessage({ type: "REFRESH_SUMMARY_BANNER" });
+    },
   };
   
   interface UndoEntry { id: string; issueCode: string; nodeId: string; type: "annotation" | "rename" | "structural"; annotations?: Array<{ key: string; previousValue: string }>; renames?: Array<{ nodeId: string; oldName: string }>; }
