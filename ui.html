@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>accessGate</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: var(--figma-color-bg); --bg-2: var(--figma-color-bg-secondary); --bg-3: var(--figma-color-bg-tertiary);
+  --border: var(--figma-color-border); --text: var(--figma-color-text); --text-sec: var(--figma-color-text-secondary);
+  --text-ter: var(--figma-color-text-tertiary); --blue: var(--figma-color-bg-brand); --blue-text: var(--figma-color-text-onbrand);
+  --red: var(--figma-color-text-danger); --green: var(--figma-color-text-success);
+  --radius-sm: 4px; --radius-md: 6px; --radius-lg: 8px;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif; font-size: 12px; color: var(--text); background: var(--bg);
+}
+body { width: 600px; min-height: 680px; display: flex; flex-direction: column; overflow: hidden; }
+::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+#edge-collapse-zone { position: fixed; top: 0; right: 0; width: 6px; height: 100%; z-index: 200; cursor: pointer; }
+#edge-collapse-zone:hover #edge-collapse-indicator { opacity: 1; }
+#edge-collapse-indicator { position: absolute; top: 0; right: 0; width: 20px; height: 100%; background: linear-gradient(to right, transparent, var(--blue)); opacity: 0; transition: opacity 0.2s ease; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+#edge-collapse-arrow { color: var(--blue-text); font-size: 14px; font-weight: 700; }
+body.panel-collapsed #edge-collapse-zone { display: none; }
+#collapsed-bar { display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px 6px; background: var(--bg); cursor: pointer; user-select: none; width: 48px; height: 100%; min-height: 400px; }
+body.panel-collapsed #collapsed-bar { display: flex; }
+body.panel-collapsed #header, body.panel-collapsed #dev-mode-banner, body.panel-collapsed #tabs, body.panel-collapsed #content, body.panel-collapsed #apply-fixes-footer { display: none !important; }
+#collapsed-name { font-size: 11px; font-weight: 700; writing-mode: vertical-rl; text-orientation: mixed; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 200px; color: var(--text); letter-spacing: 0.02em; }
+#collapsed-issues { font-size: 9px; font-weight: 700; color: var(--blue-text); background: var(--red); border-radius: 8px; padding: 2px 6px; flex-shrink: 0; }
+#collapsed-issues:empty { display: none; }
+#expand-btn { background: var(--blue); color: var(--blue-text); border: none; border-radius: var(--radius-sm); font-size: 14px; width: 32px; height: 32px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-left: auto; }
+#collapse-btn:hover { background: var(--bg-2); }
+#header { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--border); padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px; }
+#header-top { display: flex; align-items: center; gap: 8px; }
+#plugin-title { font-size: 13px; font-weight: 700; letter-spacing: -0.01em; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#node-info { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+#node-name { font-size: 11px; font-weight: 600; color: var(--text-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+#node-type-badge { font-size: 10px; padding: 1px 6px; border-radius: var(--radius-sm); background: var(--bg-3); color: var(--text-ter); white-space: nowrap; flex-shrink: 0; }
+#scroll-to-btn { background: none; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-sec); font-size: 11px; padding: 2px 8px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+#scroll-to-btn:hover { background: var(--bg-2); }
+#analyze-btn { background: var(--blue); color: var(--blue-text); border: none; border-radius: var(--radius-md); font-size: 12px; font-weight: 600; padding: 10px 14px; cursor: pointer; width: 100%; transition: opacity 0.15s; }
+#analyze-btn:hover { opacity: 0.9; } #analyze-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+#tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--bg); flex-shrink: 0; }
+.tab-btn { flex: 1; background: none; border: none; border-bottom: 2px solid transparent; padding: 13px 0 11px; font-size: 12px; font-weight: 500; color: var(--text-ter); cursor: pointer; transition: color 0.1s, border-color 0.1s; text-align: center; }
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--text); border-bottom-color: var(--blue); font-weight: 600; }
+#content { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+.tab-panel { display: none; flex-direction: column; flex: 1; } .tab-panel.active { display: flex; }
+.placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; flex: 1; color: var(--text-ter); padding: 40px 20px; text-align: center; }
+.placeholder-icon { font-size: 28px; opacity: 0.5; } .placeholder p { font-size: 12px; line-height: 1.5; max-width: 240px; }
+#preview-panel { border-bottom: 1px solid var(--border); background: var(--bg-2); flex-shrink: 0; }
+#preview-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; cursor: pointer; user-select: none; }
+#preview-header span { font-size: 11px; font-weight: 600; color: var(--text-sec); text-transform: uppercase; letter-spacing: 0.04em; }
+#preview-toggle-icon { font-size: 10px; color: var(--text-ter); transition: transform 0.15s; }
+#preview-panel.collapsed #preview-toggle-icon { transform: rotate(-90deg); }
+#preview-body { display: flex; align-items: center; justify-content: center; min-height: 100px; max-height: 200px; overflow: hidden; position: relative; padding: 10px; }
+#preview-panel.collapsed #preview-body { display: none; }
+#preview-img { max-width: 100%; max-height: 200px; object-fit: contain; display: none; }
+#preview-bg-toggle { position: absolute; bottom: 6px; right: 8px; background: none; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 10px; color: var(--text-sec); padding: 2px 7px; cursor: pointer; }
+#preview-bg-toggle:hover { background: var(--bg-3); }
+#preview-body.bg-light { background: #ffffff; } #preview-body.bg-dark { background: #1e1e1e; }
+#results-area { padding: 12px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+#last-scan-badge { display: none; align-items: center; gap: 8px; padding: 7px 10px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; color: var(--text-sec); }
+#last-scan-badge.visible { display: flex; } #last-scan-badge strong { color: var(--text); }
+#rescan-btn { margin-left: auto; background: none; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-sec); font-size: 11px; padding: 2px 8px; cursor: pointer; }
+#rescan-btn:hover { background: var(--bg-3); }
+#role-card { display: none; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+#role-card.visible { display: flex; }
+#role-card-top { display: flex; align-items: center; gap: 8px; }
+#role-name { font-size: 14px; font-weight: 700; }
+#role-confidence-chip { font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 12px; background: var(--bg-3); color: var(--text-sec); }
+#role-confidence-chip.conf-high { background: #e6f4ea; color: #1e7e34; }
+#role-confidence-chip.conf-mid { background: #fff3cd; color: #856404; }
+#role-confidence-chip.conf-low { background: #fde8e8; color: #c0392b; }
+@media (prefers-color-scheme: dark) {
+  #role-confidence-chip.conf-high { background: #0d3320; color: #6fcf97; }
+  #role-confidence-chip.conf-mid { background: #3d2f00; color: #f0b429; }
+  #role-confidence-chip.conf-low { background: #4a1515; color: #f1948a; }
+}
+#low-conf-banner { display: none; align-items: center; gap: 8px; padding: 7px 10px; background: #fff8e1; border: 1px solid #ffe082; border-radius: var(--radius-md); font-size: 11px; color: #7a5c00; }
+#low-conf-banner.visible { display: flex; }
+@media (prefers-color-scheme: dark) { #low-conf-banner { background: #2e2400; border-color: #6b4f00; color: #f0d080; } }
+#dive-in-card { display: none; flex-direction: column; gap: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+#dive-in-card.visible { display: flex; }
+#dive-in-header { padding: 8px 12px; background: var(--bg-2); font-size: 11px; font-weight: 600; color: var(--text-sec); text-transform: uppercase; letter-spacing: 0.04em; }
+.dive-in-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); cursor: pointer; }
+.dive-in-row:hover { background: var(--bg-2); }
+.dive-in-name { flex: 1; font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dive-in-analyze-btn { background: var(--blue); color: var(--blue-text); border: none; border-radius: var(--radius-sm); font-size: 11px; font-weight: 600; padding: 4px 10px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.dive-in-analyze-btn:hover { opacity: 0.9; }
+#role-detection-path { font-size: 10px; color: var(--text-ter); }
+.section-block { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.section-header { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; cursor: pointer; background: var(--bg-2); user-select: none; gap: 8px; }
+.section-header:hover { background: var(--bg-3); }
+.section-title { font-size: 11px; font-weight: 600; color: var(--text-sec); text-transform: uppercase; letter-spacing: 0.04em; }
+.section-count { font-size: 10px; font-weight: 600; padding: 1px 7px; border-radius: 10px; background: var(--bg-3); color: var(--text-ter); margin-left: auto; }
+.section-chevron { font-size: 10px; color: var(--text-ter); transition: transform 0.15s; flex-shrink: 0; }
+.section-block.collapsed .section-chevron { transform: rotate(-90deg); }
+.section-body { display: flex; flex-direction: column; }
+.section-block.collapsed .section-body { display: none; }
+.issue-card { padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.issue-card:last-child { border-bottom: none; }
+.issue-card-top { display: flex; align-items: flex-start; gap: 8px; }
+.severity-chip { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 10px; white-space: nowrap; flex-shrink: 0; }
+.severity-chip.HIGH { background: #fde8e8; color: #c0392b; }
+.severity-chip.MED { background: #fef3cd; color: #b7791f; }
+.severity-chip.LOW { background: #e8f4fd; color: #2874a6; }
+.severity-chip.MANUAL { background: var(--bg-3); color: var(--text-sec); }
+.severity-chip.WAITING { background: #f0e6ff; color: #6c3483; }
+.severity-chip.PENDING { background: #e8f8f5; color: #1a7a56; }
+@media (prefers-color-scheme: dark) {
+  .severity-chip.HIGH { background: #4a1515; color: #f1948a; }
+  .severity-chip.MED { background: #4a3200; color: #f0b429; }
+  .severity-chip.LOW { background: #0a2d4a; color: #5dade2; }
+}
+.issue-title { font-size: 12px; font-weight: 600; line-height: 1.4; flex: 1; }
+.explain-btn { background: none; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-ter); font-size: 10px; width: 20px; height: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.explain-btn:hover { background: var(--bg-2); color: var(--text-sec); }
+.issue-meta { font-size: 10px; color: var(--text-ter); font-family: "Menlo", "Monaco", monospace; }
+.issue-explanation { display: none; font-size: 11px; color: var(--text-sec); line-height: 1.5; padding: 8px 10px; background: var(--bg-2); border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.issue-explanation.open { display: block; }
+.issue-cta { margin-top: 2px; }
+.cta-btn-auto { background: var(--blue); color: var(--blue-text); border: none; border-radius: var(--radius-md); font-size: 11px; font-weight: 600; padding: 5px 12px; cursor: pointer; display: flex; align-items: center; gap: 5px; }
+.cta-btn-auto:hover { opacity: 0.9; }
+.cta-btn-figma-ai { background: none; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; font-weight: 500; color: var(--text); padding: 5px 12px; cursor: pointer; display: flex; align-items: center; gap: 5px; }
+.cta-btn-figma-ai:hover { background: var(--bg-2); }
+.cta-text-designer { font-size: 11px; color: var(--text-sec); line-height: 1.4; }
+.cta-mark-reviewed { background: none; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 11px; color: var(--text-sec); padding: 4px 10px; cursor: pointer; margin-top: 4px; }
+.cta-mark-reviewed:hover { background: var(--bg-2); }
+.check-row { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--border); font-size: 11px; }
+.check-row:last-child { border-bottom: none; }
+.check-status { font-size: 13px; flex-shrink: 0; } .check-name { flex: 1; color: var(--text-sec); } .check-wcag { font-size: 10px; color: var(--text-ter); font-family: monospace; }
+#apply-fixes-footer { display: none; flex-direction: column; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--bg); flex-shrink: 0; }
+#apply-fixes-footer.visible { display: flex; }
+#apply-fixes-btn { background: var(--blue); color: var(--blue-text); border: none; border-radius: var(--radius-md); font-size: 12px; font-weight: 600; padding: 9px 16px; cursor: pointer; width: 100%; }
+#apply-fixes-btn:hover { opacity: 0.9; }
+#reset-layer-btn { background: none; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; color: var(--text-sec); padding: 6px 16px; cursor: pointer; width: 100%; }
+#reset-layer-btn:hover { background: var(--bg-2); }
+#components-tab { padding: 0; }
+#components-header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--bg-2); flex-shrink: 0; }
+#scan-frame-btn { background: var(--blue); color: var(--blue-text); border: none; border-radius: var(--radius-md); font-size: 11px; font-weight: 600; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+#scan-frame-btn:hover { opacity: 0.9; }
+#sort-controls { display: flex; gap: 4px; margin-left: auto; }
+.sort-btn { background: none; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 10px; color: var(--text-ter); padding: 3px 8px; cursor: pointer; }
+.sort-btn.active { background: var(--bg-3); color: var(--text); } .sort-btn:hover { background: var(--bg-2); }
+#component-list { flex: 1; overflow-y: auto; }
+.component-row { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); cursor: default; }
+.component-row:hover { background: var(--bg-2); }
+.comp-name { font-size: 12px; font-weight: 500; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.comp-type-badge { font-size: 10px; padding: 1px 6px; border-radius: var(--radius-sm); background: var(--bg-3); color: var(--text-ter); flex-shrink: 0; }
+.comp-issues { font-size: 10px; color: var(--red); font-weight: 600; flex-shrink: 0; }
+.comp-date { font-size: 10px; color: var(--text-ter); flex-shrink: 0; }
+.comp-open-btn { background: none; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 10px; color: var(--text-sec); padding: 2px 8px; cursor: pointer; flex-shrink: 0; }
+.comp-open-btn:hover { background: var(--bg-3); }
+.comp-delete-btn { background: none; border: none; color: var(--text-ter); font-size: 14px; cursor: pointer; padding: 0 2px; line-height: 1; flex-shrink: 0; }
+.comp-delete-btn:hover { color: var(--red); }
+#settings-tab { padding: 16px 12px; flex-direction: column; gap: 20px; }
+.settings-group { display: flex; flex-direction: column; gap: 8px; }
+.settings-label { font-size: 11px; font-weight: 600; color: var(--text-sec); text-transform: uppercase; letter-spacing: 0.04em; }
+.settings-sublabel { font-size: 11px; color: var(--text-ter); margin-top: -4px; }
+.settings-row { display: flex; align-items: center; gap: 8px; }
+.settings-input { flex: 1; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text); font-size: 12px; padding: 7px 10px; outline: none; }
+.settings-input:focus { border-color: var(--blue); }
+.settings-save-btn { background: var(--blue); color: var(--blue-text); border: none; border-radius: var(--radius-md); font-size: 11px; font-weight: 600; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
+.settings-save-btn:hover { opacity: 0.9; }
+.settings-select { flex: 1; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text); font-size: 12px; padding: 7px 10px; outline: none; cursor: pointer; }
+.settings-radio-group { display: flex; flex-direction: column; gap: 6px; }
+.settings-radio-item { display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; }
+.settings-range { flex: 1; accent-color: var(--blue); }
+.debug-btn { background: none; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text-sec); font-size: 11px; padding: 6px 12px; cursor: pointer; text-align: left; }
+.debug-btn:hover { background: var(--bg-2); }
+#debug-output { display: none; font-size: 10px; font-family: monospace; color: var(--text-sec); background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; line-height: 1.6; white-space: pre-wrap; }
+#toast { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--text); color: var(--bg); font-size: 11px; font-weight: 500; padding: 7px 14px; border-radius: 20px; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; z-index: 100; white-space: nowrap; }
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#loading-state { display: none; align-items: center; justify-content: center; gap: 10px; padding: 30px; color: var(--text-ter); font-size: 11px; }
+#loading-state.visible { display: flex; }
+#dev-mode-banner { display: none; align-items: center; gap: 8px; padding: 7px 12px; background: #f0e6ff; border-bottom: 1px solid #d7b8ff; font-size: 11px; color: #6c3483; flex-shrink: 0; }
+#dev-mode-banner.visible { display: flex; }
+#role-override-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+#role-override-select { flex: 1; min-width: 0; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-sec); font-size: 11px; padding: 3px 6px; cursor: pointer; outline: none; }
+#role-override-select:hover { border-color: var(--blue); }
+#vision-ai-btn, #clear-override-btn { background: none; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-sec); font-size: 11px; padding: 3px 9px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+#vision-ai-btn:hover { background: var(--bg-3); color: var(--text); }
+#clear-override-btn { color: var(--red); display: none; } #clear-override-btn:hover { background: var(--bg-3); }
+#code-panel { display: none; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+#code-panel.visible { display: flex; }
+#code-panel-tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--bg-2); }
+.code-tab-btn { flex: 1; background: none; border: none; border-bottom: 2px solid transparent; padding: 7px 0; font-size: 11px; font-weight: 500; color: var(--text-ter); cursor: pointer; }
+.code-tab-btn:hover { color: var(--text); } .code-tab-btn.active { color: var(--text); border-bottom-color: var(--blue); font-weight: 600; }
+#code-output-wrap { position: relative; }
+#code-output { display: block; width: 100%; padding: 10px 12px 10px 12px; padding-right: 60px; font-size: 10px; font-family: "Menlo","Monaco","Courier New",monospace; background: var(--bg-2); color: var(--text-sec); line-height: 1.6; white-space: pre-wrap; word-break: break-all; max-height: 150px; overflow-y: auto; border: none; outline: none; resize: none; }
+#copy-code-btn { position: absolute; top: 6px; right: 8px; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 10px; color: var(--text-sec); padding: 3px 9px; cursor: pointer; }
+#copy-code-btn:hover { background: var(--bg-2); color: var(--text); }
+#code-panel-note { padding: 6px 12px; font-size: 10px; color: var(--text-ter); border-top: 1px solid var(--border); background: var(--bg-2); line-height: 1.4; }
+.signal-chip { display: inline-flex; align-items: center; font-size: 10px; font-weight: 500; padding: 3px 8px; border-radius: 10px; background: var(--bg-3); color: var(--text-sec); border: 1px solid var(--border); cursor: default; white-space: nowrap; position: relative; }
+.signal-chip:hover { background: var(--bg-2); color: var(--text); }
+</style>
+</head>
+<body>
+    <div id="edge-collapse-zone"><div id="edge-collapse-indicator"><span id="edge-collapse-arrow">›</span></div></div>
+    <div id="collapsed-bar"><button id="expand-btn" title="Open panel">◂</button><span id="collapsed-name">accessGate</span><span id="collapsed-issues"></span></div>
+    
+    <div id="header">
+      <div id="header-top">
+        <div id="node-info" style="display:none"><span id="node-name"></span><span id="node-type-badge"></span><button id="scroll-to-btn" title="Scroll to layer on canvas">↗</button></div>
+        <span id="plugin-title" style="display:none">accessGate</span>
+      </div>
+      <button id="analyze-btn" disabled>Start Analysis</button>
+    </div>
+    
+    <div id="dev-mode-banner"><span>👁️</span><span>Dev Mode — analysis is read-only. Fixes are disabled.</span></div>
+    
+    <div id="tabs">
+      <button class="tab-btn active" data-tab="analyze">Analyze</button>
+      <button class="tab-btn" data-tab="components">Components</button>
+      <button class="tab-btn" data-tab="settings">⚙</button>
+    </div>
+    
+    <div id="content">
+      <div id="analyze-tab" class="tab-panel active">
+        <div id="preview-panel" class="collapsed">
+          <div id="preview-header"><span>Preview</span><span id="preview-toggle-icon">▾</span></div>
+          <div id="preview-body"><img id="preview-img" alt="Layer preview" /><div class="placeholder-icon" id="preview-empty" style="font-size:20px;color:var(--text-ter)">▭</div><button id="preview-bg-toggle">BG</button></div>
+        </div>
+        <div id="results-area">
+          <div id="loading-state"><div class="spinner"></div><span id="loading-label">Analyzing…</span></div>
+          <div class="placeholder" id="select-placeholder"><div class="placeholder-icon">⬚</div><p>Select a layer to begin accessibility analysis.</p></div>
+          <div id="dive-in-card"><div id="dive-in-header">Select a layer to analyze</div></div>
+          <div id="low-conf-banner"><span>⚠</span><span id="low-conf-text">Detection is ambiguous — use Vision AI or override manually.</span></div>
+          <div id="last-scan-badge"><span>Showing last scan · <strong id="last-scan-name">–</strong></span><button id="rescan-btn">Re-scan</button></div>
+          <div id="role-card">
+            <div id="role-card-top"><span id="role-name">–</span><span id="role-confidence-chip">–</span></div>
+            <div id="role-detection-path">Detected via: –</div>
+            <div id="role-override-bar">
+              <select id="role-override-select" title="Override detected type">
+                <option value="">Change type…</option>
+                <option value="button">button</option><option value="textField">textField</option><option value="checkbox">checkbox</option>
+                <option value="radio-group">radio-group</option><option value="select">select</option><option value="combobox">combobox</option>
+                <option value="modal">modal</option><option value="tabs">tabs</option><option value="slider">slider</option>
+                <option value="star-rating">star-rating</option><option value="toggle">toggle</option><option value="accordion">accordion</option>
+                <option value="navigation">navigation</option><option value="status">status</option><option value="tooltip">tooltip</option>
+              </select>
+              <button id="vision-ai-btn" title="Let Vision AI classify this component">✦ Vision AI</button>
+              <button id="clear-override-btn" title="Remove manual override">✕ Clear</button>
+            </div>
+          </div>
+          <div class="section-block" id="children-section" style="display:none"><div class="section-header" data-section="children"><span class="section-title">★ Individual Items</span><span class="section-count" id="children-count">0</span><span class="section-chevron">▾</span></div><div class="section-body" id="children-list"></div></div>
+          <div id="rename-card" style="display:none;padding:10px 12px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-lg);"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="font-size:11px;font-weight:600;color:var(--text-sec);flex:1">Rename layers to semantic names</span><button id="rename-apply-btn" style="background:var(--blue);color:var(--blue-text);border:none;border-radius:var(--radius-md);font-size:11px;font-weight:600;padding:5px 12px;cursor:pointer">Apply</button></div><div id="rename-list" style="font-size:11px;color:var(--text-sec);line-height:1.8;max-height:100px;overflow-y:auto"></div></div>
+          <div class="section-block collapsed" id="passed-section" style="display:none"><div class="section-header" data-section="passed"><span class="section-title">✓ Passed Checks</span><span class="section-count" id="passed-count">0</span><span class="section-chevron">▾</span></div><div class="section-body" id="passed-list"></div></div>
+          <div class="section-block" id="issues-section" style="display:none"><div class="section-header" data-section="issues"><span class="section-title">⚠ Issues Found</span><span class="section-count" id="issues-count">0</span><span class="section-chevron">▾</span></div><div class="section-body" id="issues-list"></div></div>
+          <div class="section-block collapsed" id="how-section" style="display:none"><div class="section-header" data-section="how"><span class="section-title">How I decided</span><span class="section-chevron">▾</span></div><div class="section-body" id="how-body" style="padding:10px 12px;font-size:11px;color:var(--text-sec);line-height:1.6"></div></div>
+          <div id="code-panel"><div id="code-panel-tabs"><button class="code-tab-btn active" data-lang="HTML">HTML</button><button class="code-tab-btn" data-lang="React">React</button><button class="code-tab-btn" data-lang="Notes">Notes</button></div><div id="code-output-wrap"><textarea id="code-output" readonly rows="5"></textarea><button id="copy-code-btn">Copy</button></div><div id="code-panel-note">Annotations are written to this layer's shared plugin data — use the copy buttons above to hand off to developers.</div></div>
+        </div>
+        <div id="apply-fixes-footer">
+          <button id="apply-fixes-btn">✨ Apply All Auto Fixes…</button>
+          <button id="undo-last-fix-btn" style="display:none;background:none;border:1px solid var(--border);border-radius:var(--radius-md);font-size:11px;color:var(--text-sec);padding:6px 16px;cursor:pointer;width:100%">↩ Undo last fix</button>
+          <button id="reset-layer-btn">↩ Reset layer</button>
+        </div>
+      </div>
+    
+      <div id="components-tab" class="tab-panel">
+        <div id="components-header"><button id="scan-frame-btn">Scan Selected Frame</button><div id="sort-controls"><button class="sort-btn active" data-sort="status">Status</button><button class="sort-btn" data-sort="name">Name</button><button class="sort-btn" data-sort="date">Date</button></div></div>
+        <div id="component-list"><div class="placeholder" id="components-placeholder"><div class="placeholder-icon">⊞</div><p>Select a frame and click "Scan Selected Frame" to build a component inventory.</p></div></div>
+      </div>
+    
+      <div id="settings-tab" class="tab-panel">
+        <div class="settings-group"><div class="settings-label">OpenAI API Key</div><div class="settings-sublabel">Used for AI-assisted classification and label generation. Optional — rule engine works without a key.</div><div class="settings-row"><input id="api-key-input" class="settings-input" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" /><button id="api-key-save-btn" class="settings-save-btn">Save</button></div></div>
+        <div class="settings-group"><div class="settings-label">Confidence Threshold</div><div class="settings-sublabel">How confident the spec engine must be before skipping AI classification.</div><div class="settings-row"><input id="threshold-input" class="settings-range" type="range" min="0.3" max="0.9" step="0.05" value="0.6" /><span id="threshold-value" style="font-size:11px;color:var(--text-sec);width:30px;text-align:right">0.6</span></div></div>
+        <div class="settings-group"><div class="settings-label">AI Model</div><select id="ai-model-select" class="settings-select"><option value="gpt-4o-mini">gpt-4o-mini (default)</option><option value="gpt-4o">gpt-4o</option></select></div>
+        <div class="settings-group"><div class="settings-label">Annotation Destination</div><div class="settings-radio-group" id="annotation-dest"><label class="settings-radio-item"><input type="radio" name="ann-dest" value="devmode" checked /> Dev Mode only</label><label class="settings-radio-item"><input type="radio" name="ann-dest" value="canvas" /> Canvas (visible layers)</label><label class="settings-radio-item"><input type="radio" name="ann-dest" value="ask" /> Ask me each time</label></div></div>
+        <div class="settings-group"><button id="save-settings-btn" class="settings-save-btn" style="align-self:flex-start">Save Settings</button></div>
+        <div class="settings-group" style="border-top:1px solid var(--border);padding-top:16px;"><div class="settings-label">Debug</div><button id="debug-coverage-btn" class="debug-btn">Run Fix Coverage Report</button><pre id="debug-output"></pre></div>
+      </div>
+    </div>
+    
+    <div id="toast"></div>
+    
+    <script>
+    function formatSignalLabel(sig) {
+      const colonIdx = sig.indexOf(":");
+      if (colonIdx === -1) {
+        const map = { hasChevrons: "Has expand/arrow icon", hasStarChildren: "Contains star shapes", homogeneous: "Uniform children", compact: "Small component", thumbTrackPattern: "Thumb + track structure" };
+        return map[sig] || sig;
+      }
+      const prefix = sig.slice(0, colonIdx), value = sig.slice(colonIdx + 1);
+      if (prefix === "name") return `Name: "${value}"`; if (prefix === "child") return `Child: "${value}"`; if (prefix === "variant") return `Prop: "${value}"`; if (prefix === "actionText") return `Text: "${value}"`; if (prefix === "layout") return `Layout: ${value === "HORIZONTAL" ? "horizontal" : value === "VERTICAL" ? "vertical" : value}`; if (prefix === "accordionRows") return `${value} accordion rows`; if (prefix === "fiveChildren") return "5 children"; if (prefix === "penalized") return `⚠ Penalty: ${value === "twoChildren" ? "only 2 children" : value}`; if (prefix === "ZEROED") { const reasons = { layout: "wrong layout", smallHeight: "children too small", pills: "pill-shaped children" }; return `✗ Zeroed: ${reasons[value] || value}`; } if (prefix === "noChevrons") return "⚠ No arrow icon"; return sig;
+    }
+    
+    function formatSignalTip(sig) {
+      const colonIdx = sig.indexOf(":"); const prefix = colonIdx === -1 ? sig : sig.slice(0, colonIdx); const value = colonIdx === -1 ? "" : sig.slice(colonIdx + 1);
+      const tips = { name: `The layer name includes the keyword "${value}" — this is a strong indicator of the component type.`, child: `A child layer named "${value}" was found inside the component.`, variant: `The component has a variant property called "${value}", typical for this type.`, actionText: `The text "${value}" is associated with interactive actions, suggesting a button.`, layout: `The component uses ${value} auto-layout, matching the expected structure for this type.`, hasChevrons: "A chevron/arrow icon was found in the component, used for expand/collapse or dropdowns.", hasStarChildren: "5-pointed star shapes found — indicates a star rating component.", homogeneous: "All direct children are the same type (e.g. all frames), typical of tabs, radio groups, or accordions.", compact: "The component has 3 or fewer children, typical of a simple button.", thumbTrackPattern: "Exactly 2 children of different types — matching the thumb + track structure of a toggle switch.", fiveChildren: "Exactly 5 children — a common count for star rating components.", accordionRows: `${value} rows found where each row has both a text label and a chevron — the accordion pattern.`, penalized: value === "twoChildren" ? "A tabs component usually has 3+ tab items. With only 2 children, this is less likely to be tabs." : `Penalty applied for: ${value}.`, ZEROED: `Score reset to 0. ${value === "layout" ? "The layout direction doesn't match what's expected for this type." : value === "smallHeight" ? "Children are very short — more likely a tab bar than an accordion." : value === "pills" ? "Children look like pill/chip shapes, not accordion rows." : ""}`, noChevrons: "This type requires a chevron/arrow indicator, but none was found." };
+      return tips[prefix] || `Detection signal: ${sig}`;
+    }
+    
+    const state = { editorType: "figma", currentNodeId: null, currentNodeName: null, lastScannedNodeId: null, lastScannedNodeName: null, lastResult: null, hasStoredResults: false, lastUndoId: null, lastUndoCode: null, lastRenameUndoId: null, previewCollapsed: false, previewBgLight: false, sortMode: "status", componentIndex: [] };
+    const _sectionState = {};
+    
+    function showToast(msg, duration = 2500) { const el = document.getElementById("toast"); el.textContent = msg; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), duration); }
+    function setLoading(visible, label = "Analyzing…") { const el = document.getElementById("loading-state"); document.getElementById("loading-label").textContent = label; el.classList.toggle("visible", visible); document.getElementById("analyze-btn").disabled = visible; }
+    
+    document.querySelectorAll(".tab-btn").forEach((btn) => { btn.addEventListener("click", () => { const tab = btn.dataset.tab; document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active")); document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active")); btn.classList.add("active"); document.getElementById(tab + "-tab").classList.add("active"); if (tab === "settings") sendMsg({ type: "LOAD_SETTINGS" }); if (tab === "components") sendMsg({ type: "GET_COMPONENT_INDEX" }); }); });
+    document.querySelectorAll(".section-header").forEach((header) => { header.addEventListener("click", () => { header.closest(".section-block").classList.toggle("collapsed"); }); });
+    
+    const previewPanel = document.getElementById("preview-panel");
+    document.getElementById("preview-header").addEventListener("click", () => { state.previewCollapsed = !state.previewCollapsed; previewPanel.classList.toggle("collapsed", state.previewCollapsed); sendMsg({ type: "SAVE_PREVIEW_STATE", collapsed: state.previewCollapsed, bgLight: state.previewBgLight }); });
+    document.getElementById("preview-bg-toggle").addEventListener("click", (e) => { e.stopPropagation(); state.previewBgLight = !state.previewBgLight; const body = document.getElementById("preview-body"); body.classList.toggle("bg-light", state.previewBgLight); body.classList.toggle("bg-dark", !state.previewBgLight); sendMsg({ type: "SAVE_PREVIEW_STATE", collapsed: state.previewCollapsed, bgLight: state.previewBgLight }); });
+    
+    function collapsePanel() { document.body.classList.add("panel-collapsed"); sendMsg({ type: "COLLAPSE_PANEL" }); const name = state.currentNodeName || "accessGate"; document.getElementById("collapsed-name").textContent = name; const issues = state.lastResult ? (state.lastResult.issues || []).length : 0; document.getElementById("collapsed-issues").textContent = issues > 0 ? `${issues}` : ""; }
+    function expandPanel() { document.body.classList.remove("panel-collapsed"); sendMsg({ type: "EXPAND_PANEL" }); }
+    document.getElementById("edge-collapse-zone").addEventListener("click", collapsePanel);
+    document.getElementById("expand-btn").addEventListener("click", (e) => { e.stopPropagation(); expandPanel(); });
+    document.getElementById("collapsed-bar").addEventListener("click", expandPanel);
+    document.getElementById("scroll-to-btn").addEventListener("click", () => { if (state.currentNodeId) sendMsg({ type: "SCROLL_TO_NODE", nodeId: state.currentNodeId }); });
+    document.getElementById("analyze-btn").addEventListener("click", () => { setLoading(true); hideResults(); sendMsg({ type: "ANALYZE_SELECTION" }); if (state.currentNodeId) sendMsg({ type: "EXPORT_PREVIEW", nodeId: state.currentNodeId }); });
+    document.getElementById("rescan-btn").addEventListener("click", () => { if (state.lastScannedNodeId) { setLoading(true); sendMsg({ type: "RESCAN_NODE", nodeId: state.lastScannedNodeId }); } });
+    document.getElementById("apply-fixes-btn").addEventListener("click", () => { if (!state.lastResult) return; const autoIssues = (state.lastResult.issues || []).filter((i) => i.capability === "AUTO"); sendMsg({ type: "APPLY_FIXES", issues: autoIssues, rootNodeId: state.lastScannedNodeId, detectedRole: state.lastResult.role, annotationDestination: "devmode" }); });
+    document.getElementById("undo-last-fix-btn").addEventListener("click", () => { if (state.lastUndoId) sendMsg({ type: "UNDO_FIX", undoId: state.lastUndoId }); else if (state.lastRenameUndoId) sendMsg({ type: "UNDO_FIX", undoId: state.lastRenameUndoId }); });
+    document.getElementById("reset-layer-btn").addEventListener("click", () => { if (state.lastScannedNodeId) sendMsg({ type: "RESET_LAYER", rootNodeId: state.lastScannedNodeId }); });
+    document.getElementById("role-override-select").addEventListener("change", (e) => { const role = e.target.value; if (!role || !state.lastScannedNodeId) return; e.target.value = ""; sendMsg({ type: "OVERRIDE_ROLE", nodeId: state.lastScannedNodeId, role }); });
+    document.getElementById("vision-ai-btn").addEventListener("click", () => { sendMsg({ type: "REQUEST_VISION_AI" }); });
+    document.getElementById("clear-override-btn").addEventListener("click", () => { if (state.lastScannedNodeId) sendMsg({ type: "CLEAR_OVERRIDE", nodeId: state.lastScannedNodeId }); });
+    
+    const codePanelSnippets = { HTML: "", React: "", Notes: "" };
+    document.querySelectorAll(".code-tab-btn").forEach((btn) => { btn.addEventListener("click", () => { document.querySelectorAll(".code-tab-btn").forEach(b => b.classList.remove("active")); btn.classList.add("active"); document.getElementById("code-output").value = codePanelSnippets[btn.dataset.lang] || "// No annotation data yet."; }); });
+    document.getElementById("copy-code-btn").addEventListener("click", () => { navigator.clipboard.writeText(document.getElementById("code-output").value).then(() => showToast("Code copied to clipboard")); });
+    function updateCodePanel(snippets) { if (!snippets || !snippets.length) return; snippets.forEach(s => { codePanelSnippets[s.title] = s.code; }); const activeTab = document.querySelector(".code-tab-btn.active"); const lang = activeTab ? activeTab.dataset.lang : "HTML"; document.getElementById("code-output").value = codePanelSnippets[lang] || "// No annotation data yet."; document.getElementById("code-panel").classList.add("visible"); }
+    
+    document.getElementById("api-key-save-btn").addEventListener("click", () => { sendMsg({ type: "SAVE_API_KEY", key: document.getElementById("api-key-input").value.trim() }); });
+    document.getElementById("threshold-input").addEventListener("input", (e) => { document.getElementById("threshold-value").textContent = parseFloat(e.target.value).toFixed(2); });
+    document.getElementById("save-settings-btn").addEventListener("click", () => { const threshold = parseFloat(document.getElementById("threshold-input").value); const aiModel = document.getElementById("ai-model-select").value; const dest = document.querySelector('input[name="ann-dest"]:checked'); sendMsg({ type: "SAVE_SETTINGS", threshold, aiModel, annotationDestination: dest ? dest.value : "devmode" }); });
+    document.getElementById("debug-coverage-btn").addEventListener("click", () => { sendMsg({ type: "DEBUG_FIX_COVERAGE" }); });
+    document.querySelectorAll(".sort-btn").forEach((btn) => { btn.addEventListener("click", () => { document.querySelectorAll(".sort-btn").forEach((b) => b.classList.remove("active")); btn.classList.add("active"); state.sortMode = btn.dataset.sort; renderComponentList(); }); });
+    document.getElementById("scan-frame-btn").addEventListener("click", () => { sendMsg({ type: "SCAN_FRAME" }); });
+    
+    function hideResults() { document.getElementById("select-placeholder").style.display = "none"; document.getElementById("role-card").classList.remove("visible"); document.getElementById("last-scan-badge").classList.remove("visible"); document.getElementById("passed-section").style.display = "none"; document.getElementById("issues-section").style.display = "none"; document.getElementById("how-section").style.display = "none"; document.getElementById("code-panel").classList.remove("visible"); document.getElementById("apply-fixes-footer").classList.remove("visible"); document.getElementById("dive-in-card").classList.remove("visible"); document.getElementById("low-conf-banner").classList.remove("visible"); document.getElementById("children-section").style.display = "none"; document.getElementById("rename-card").style.display = "none"; }
+    function showPlaceholder() { hideResults(); setLoading(false); document.getElementById("select-placeholder").style.display = ""; }
+    
+    function renderAnalysisResults(result, nodeId, nodeName) {
+      setLoading(false); hideResults(); state.lastResult = result; state.lastScannedNodeId = nodeId; state.lastScannedNodeName = nodeName;
+      const roleCard = document.getElementById("role-card"); roleCard.classList.add("visible");
+      document.getElementById("role-name").textContent = result.role || "unknown";
+      const isOverride = result.detectionPath === "user-override"; const isVisionAI = result.detectionPath === "vision-ai";
+      const chip = document.getElementById("role-confidence-chip"); chip.classList.remove("conf-high", "conf-mid", "conf-low");
+      if (isOverride) { chip.textContent = "✎ Manual"; } else if (isVisionAI) { chip.textContent = "✦ Vision AI"; } else { const pct = result.confidence != null ? Math.round(result.confidence * 100) : 0; chip.textContent = `${pct}% conf.`; if (pct >= 80) chip.classList.add("conf-high"); else if (pct >= 60) chip.classList.add("conf-mid"); else chip.classList.add("conf-low"); }
+      document.getElementById("role-detection-path").textContent = "Detected via: " + (result.detectionPath || "spec-engine");
+      document.getElementById("clear-override-btn").style.display = (isOverride || isVisionAI) ? "" : "none";
+      const margin = result.margin != null ? Math.round(result.margin * 100) : null;
+      const lowConfBanner = document.getElementById("low-conf-banner");
+      const showLowConf = !isOverride && !isVisionAI && result.detectionPath === "spec-engine" && margin != null && margin < 15;
+      lowConfBanner.classList.toggle("visible", showLowConf);
+      if (showLowConf && result.allScores && result.allScores.length >= 2) { document.getElementById("low-conf-text").textContent = `Close call: ${result.allScores[0].role} ${result.allScores[0].score}% vs ${result.allScores[1].role} ${result.allScores[1].score}% — use Vision AI or override manually.`; }
+      const isRestored = result.detectionPath === "restored";
+      let restoredBadge = document.getElementById("restored-at-badge");
+      if (!restoredBadge) { restoredBadge = document.createElement("div"); restoredBadge.id = "restored-at-badge"; restoredBadge.style.cssText = "font-size:10px;color:var(--text-ter);margin-top:2px;"; document.getElementById("role-card").appendChild(restoredBadge); }
+      if (isRestored && result.restoredAt) { const d = new Date(result.restoredAt); restoredBadge.textContent = "Last analyzed: " + d.toLocaleDateString() + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); restoredBadge.style.display = ""; } else { restoredBadge.style.display = "none"; }
+      const passedList = document.getElementById("passed-list"); passedList.innerHTML = ""; const passed = result.passedChecks || [];
+      if (passed.length) { passed.forEach((check) => { const row = document.createElement("div"); row.className = "check-row"; row.innerHTML = `<span class="check-status">✓</span><span class="check-name">${check.name || check.id}</span><span class="check-wcag">${check.wcagRef || ""}</span>`; passedList.appendChild(row); }); document.getElementById("passed-count").textContent = passed.length; document.getElementById("passed-section").style.display = ""; }
+      const issuesList = document.getElementById("issues-list"); issuesList.innerHTML = ""; const issues = result.issues || [];
+      if (issues.length) { issues.forEach((issue, idx) => renderIssueCard(issue, idx, issuesList)); document.getElementById("issues-count").textContent = issues.length; document.getElementById("issues-section").style.display = ""; document.getElementById("issues-section").classList.remove("collapsed"); }
+      const auditLog = result.auditLog || [];
+      if (result.detectionPath || auditLog.length || (result.signalDetails && result.signalDetails.length)) {
+        const howBody = document.getElementById("how-body"); let html = "";
+        if (result.allScores && result.allScores.length) { const top = result.allScores[0]; const runner = result.allScores[1]; html += `<div style="margin-bottom:8px;font-size:11px"><span style="font-weight:600">Top match:</span> ${top.role} (score ${top.score})`; if (runner) html += ` &nbsp;·&nbsp; Runner-up: ${runner.role} (${runner.score})`; html += `</div>`; }
+        if (result.signalDetails && result.signalDetails.length) { html += `<div style="margin-bottom:6px;font-weight:600;font-size:11px">Detection signals:</div><div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px">`; result.signalDetails.forEach(sig => { html += `<span class="signal-chip" title="${formatSignalTip(sig)}">${formatSignalLabel(sig)}</span>`; }); html += `</div>`; }
+        if (auditLog.length) { html += `<div style="margin-bottom:4px;font-weight:600;font-size:11px">Audit checks (${auditLog.length}):</div>`; auditLog.forEach((entry) => { const icon = entry.pass ? "✓" : "✗"; html += `<div style="display:flex;gap:6px;margin-bottom:2px"><span style="color:${entry.pass ? "var(--green)" : "var(--red)"}">${icon}</span><span>${entry.label || entry.checkId}</span><span style="margin-left:auto;font-family:monospace;font-size:10px">${entry.wcagRef || ""}</span></div>`; }); }
+        howBody.innerHTML = html; document.getElementById("how-section").style.display = "";
+      }
+      const childItems = result.childItems || []; const childList = document.getElementById("children-list"); childList.innerHTML = "";
+      if (childItems.length) { childItems.forEach((item) => { const row = document.createElement("div"); row.style.cssText = "display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--border);"; const statusIcon = item.hasAriaLabel ? "✓" : "○"; const statusColor = item.hasAriaLabel ? "var(--green)" : "var(--text-ter)"; row.innerHTML = `<span style="color:${statusColor};font-size:14px;flex-shrink:0">${statusIcon}</span><span style="font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${item.name}">${item.name}</span><span style="font-size:10px;color:var(--text-ter)">${item.suggestedLabel}</span><button class="child-annotate-btn" style="background:var(--blue);color:var(--blue-text);border:none;border-radius:var(--radius-sm);font-size:10px;font-weight:600;padding:3px 8px;cursor:pointer;white-space:nowrap;flex-shrink:0" data-id="${item.nodeId}" data-label="${item.suggestedLabel}">${item.hasAriaLabel ? "✓ Labeled" : "Label"}</button>`; if (!item.hasAriaLabel) { row.querySelector(".child-annotate-btn").addEventListener("click", () => { sendMsg({ type: "ANNOTATE_CHILD", nodeId: item.nodeId, label: item.suggestedLabel }); row.querySelector(".child-annotate-btn").textContent = "✓ Labeled"; row.querySelector(".child-annotate-btn").disabled = true; row.querySelector("span").textContent = "✓"; row.querySelector("span").style.color = "var(--green)"; }); } else { row.querySelector(".child-annotate-btn").disabled = true; row.querySelector(".child-annotate-btn").style.opacity = "0.5"; } childList.appendChild(row); }); document.getElementById("children-count").textContent = childItems.length; document.getElementById("children-section").style.display = ""; }
+      const renames = result.renameSuggestions || []; const renameCard = document.getElementById("rename-card"); const renameList = document.getElementById("rename-list"); renameList.innerHTML = "";
+      if (renames.length) { renames.forEach((r) => { const line = document.createElement("div"); line.innerHTML = `<span style="color:var(--text-ter);text-decoration:line-through">${r.currentName}</span> → <span style="color:var(--text);font-weight:500">${r.suggestedName}</span>`; renameList.appendChild(line); }); renameCard.style.display = ""; const applyBtn = document.getElementById("rename-apply-btn"); const newApply = applyBtn.cloneNode(true); applyBtn.parentNode.replaceChild(newApply, applyBtn); newApply.addEventListener("click", () => { sendMsg({ type: "RENAME_LAYERS", renames: renames.map(r => ({ nodeId: r.nodeId, suggestedName: r.suggestedName })) }); newApply.textContent = "✓ Applied"; newApply.disabled = true; }); }
+      const autoCount = issues.filter((i) => i.capability === "AUTO").length;
+      document.getElementById("apply-fixes-footer").classList.toggle("visible", autoCount > 0 || !!state.lastUndoId || !!state.lastRenameUndoId);
+      document.getElementById("undo-last-fix-btn").style.display = (state.lastUndoId || state.lastRenameUndoId) ? "" : "none";
+    }
+    
+    function renderIssueCard(issue, idx, container) {
+      const card = document.createElement("div"); card.className = "issue-card"; card.dataset.idx = idx;
+      const cap = issue.capability || "DESIGNER"; let ctaHtml = "";
+      if (cap === "AUTO") { ctaHtml = `<div class="issue-cta"><button class="cta-btn-auto" data-idx="${idx}">✨ Fix automatically</button></div>`; }
+      else if (cap === "FIGMA_AI") { ctaHtml = `<div class="issue-cta"><button class="cta-btn-figma-ai" data-idx="${idx}">✦ Fix with Figma AI</button></div>`; }
+      else { const msg = issue.designerMessage || "This requires a manual design decision."; ctaHtml = `<div class="issue-cta"><div class="cta-text-designer">${msg}</div><button class="cta-mark-reviewed" data-idx="${idx}">✓ Mark as reviewed</button></div>`; }
+      card.innerHTML = `<div class="issue-card-top"><span class="severity-chip ${issue.severity || "LOW"}">${issue.severity || "LOW"}</span><span class="issue-title">${issue.displayTitle || issue.message || issue.code}</span><button class="explain-btn" data-idx="${idx}" title="Explain this issue">[?]</button></div><div class="issue-meta">${issue.wcagRef ? issue.wcagRef + " · " : ""}${issue.code || ""}</div><div class="issue-explanation" id="explain-${idx}">${issue.explanation || issue.message || "No additional explanation available."}</div>${ctaHtml}`;
+      container.appendChild(card);
+      card.querySelector(".explain-btn").addEventListener("click", () => { document.getElementById("explain-" + idx).classList.toggle("open"); });
+      if (cap === "AUTO") { card.querySelector(".cta-btn-auto").addEventListener("click", () => { sendMsg({ type: "AUTO_FIX_ISSUE", issueCode: issue.code, nodeId: issue.nodeId || state.lastScannedNodeId, rootNodeId: state.lastScannedNodeId, strategy: "in-place", detectedRole: state.lastResult?.role, annotationDestination: "devmode" }); }); }
+      else if (cap === "FIGMA_AI") { card.querySelector(".cta-btn-figma-ai").addEventListener("click", () => { const prompt = issue.figmaAiPrompt || ""; if (prompt) navigator.clipboard.writeText(prompt).then(() => showToast("Prompt copied — paste into Figma AI")); else showToast("No Figma AI prompt available for this issue."); }); }
+      else { const markBtn = card.querySelector(".cta-mark-reviewed"); if (markBtn) markBtn.addEventListener("click", () => { sendMsg({ type: "ACKNOWLEDGE_ISSUE", issueCode: issue.code, rootNodeId: state.lastScannedNodeId, issueIdx: idx }); markBtn.textContent = "✓ Reviewed"; markBtn.disabled = true; }); }
+    }
+    
+    function renderComponentList() {
+      const container = document.getElementById("component-list"); const placeholder = document.getElementById("components-placeholder"); const index = state.componentIndex || [];
+      if (!index.length) { placeholder.style.display = ""; return; } placeholder.style.display = "none";
+      let sorted = [...index];
+      if (state.sortMode === "name") sorted.sort((a, b) => a.name.localeCompare(b.name));
+      else if (state.sortMode === "date") sorted.sort((a, b) => (b.lastScanned || 0) - (a.lastScanned || 0));
+      else sorted.sort((a, b) => { const aRatio = a.totalIssues ? a.unresolvedIssues / a.totalIssues : 0; const bRatio = b.totalIssues ? b.unresolvedIssues / b.totalIssues : 0; return bRatio - aRatio; });
+      container.querySelectorAll(".component-row").forEach((el) => el.remove());
+      sorted.forEach((entry) => { const row = document.createElement("div"); row.className = "component-row"; const date = entry.lastScanned ? new Date(entry.lastScanned).toLocaleDateString() : "–"; const issueText = entry.unresolvedIssues ? `${entry.unresolvedIssues} issues` : "✓"; row.innerHTML = `<span class="comp-name" title="${entry.name}">${entry.name}</span><span class="comp-type-badge">${entry.role || "?"}</span><span class="comp-issues">${issueText}</span><span class="comp-date">${date}</span><button class="comp-open-btn" data-id="${entry.nodeId}">Open</button><button class="comp-delete-btn" data-id="${entry.nodeId}" title="Remove from history">×</button>`; row.querySelector(".comp-open-btn").addEventListener("click", () => { sendMsg({ type: "OPEN_STORED_COMPONENT", nodeId: entry.nodeId }); }); row.querySelector(".comp-delete-btn").addEventListener("click", () => { sendMsg({ type: "DELETE_FROM_INDEX", nodeId: entry.nodeId }); }); container.appendChild(row); });
+    }
+    
+    function sendMsg(msg) { parent.postMessage({ pluginMessage: msg }, "*"); }
+    
+    window.onmessage = function (event) {
+      const msg = event.data.pluginMessage; if (!msg) return;
+      switch (msg.type) {
+        case "INIT": { state.editorType = msg.editorType; if (msg.editorType === "dev") { document.getElementById("dev-mode-banner").classList.add("visible"); document.getElementById("apply-fixes-footer").style.display = "none"; } sendMsg({ type: "LOAD_PREVIEW_STATE" }); break; }
+        case "PREVIEW_STATE_LOADED": { state.previewCollapsed = msg.collapsed; state.previewBgLight = msg.bgLight; previewPanel.classList.toggle("collapsed", msg.collapsed); if (msg.bgLight) document.getElementById("preview-body").classList.add("bg-light"); break; }
+        case "SELECTION_CLEARED": { state.currentNodeId = null; state.currentNodeName = null; state.hasStoredResults = false; hideResults(); setLoading(false); document.getElementById("node-info").style.display = "none"; document.getElementById("plugin-title").style.display = ""; const btn = document.getElementById("analyze-btn"); btn.disabled = true; btn.textContent = "Start Analysis"; document.getElementById("select-placeholder").style.display = ""; break; }
+        case "SELECTION_REFRESHED": { if (msg.nodeId === state.currentNodeId) { document.getElementById("node-name").textContent = msg.nodeName; const btn = document.getElementById("analyze-btn"); if (msg.hasStoredResults) { btn.textContent = "Re-analyze"; state.hasStoredResults = true; } else { btn.textContent = "Start Analysis"; state.hasStoredResults = false; hideResults(); document.getElementById("select-placeholder").style.display = ""; showToast("Changes undone — re-analyze to refresh."); } } break; }
+        case "SELECTION_CHANGED": { state.currentNodeId = msg.nodeId; state.currentNodeName = msg.nodeName; state.hasStoredResults = !!msg.hasStoredResults; hideResults(); setLoading(false); document.getElementById("node-info").style.display = "flex"; document.getElementById("plugin-title").style.display = "none"; document.getElementById("node-name").textContent = msg.nodeName; document.getElementById("node-type-badge").textContent = msg.nodeType; const btn = document.getElementById("analyze-btn"); btn.disabled = false; if (msg.hasStoredResults) { btn.textContent = "Re-analyze"; setLoading(true, "Restoring last analysis…"); } else { btn.textContent = "Start Analysis"; document.getElementById("select-placeholder").style.display = ""; } document.getElementById("last-scan-badge").classList.remove("visible"); document.getElementById("clear-override-btn").style.display = "none"; sendMsg({ type: "EXPORT_PREVIEW", nodeId: msg.nodeId }); break; }
+        case "UPDATE_PREVIEW": { const img = document.getElementById("preview-img"); const empty = document.getElementById("preview-empty"); if (msg.ok && msg.imageData) { img.src = "data:image/png;base64," + msg.imageData; img.style.display = "block"; empty.style.display = "none"; if (state.previewCollapsed) { state.previewCollapsed = false; previewPanel.classList.remove("collapsed"); } } else { img.style.display = "none"; empty.style.display = ""; } break; }
+        case "ANALYSIS_RESULTS": { if (msg.nodeId !== state.currentNodeId) break; renderAnalysisResults(msg.result, msg.nodeId, msg.nodeName); if (msg.result && msg.result.codeSnippets) updateCodePanel(msg.result.codeSnippets); if (msg.usedAI) showToast("AI classification used"); if (msg.usedVision) showToast("Vision AI used"); state.hasStoredResults = true; document.getElementById("analyze-btn").textContent = "Re-analyze"; break; }
+        case "AI_LOADING": { setLoading(true, msg.phase === "vision" ? "Running Vision AI…" : "Running Text AI…"); break; }
+        case "AUTO_FIX_RESULT": { if (msg.ok) { if (msg.undoId) { showToast("✓ Fix applied — Undo available"); state.lastUndoId = msg.undoId; state.lastUndoCode = msg.code; } else showToast("✓ Fix applied"); setLoading(true); sendMsg({ type: "ANALYZE_SELECTION" }); } else showToast("Fix failed: " + (msg.message || "unknown error")); break; }
+        case "UNDO_RESULT": { if (msg.ok) { showToast("↩ Undone"); state.lastUndoId = null; setLoading(true); sendMsg({ type: "ANALYZE_SELECTION" }); } else showToast(msg.message || "Undo failed"); break; }
+        case "RENAME_RESULT": { if (msg.ok) { showToast(`Renamed ${msg.count} layer${msg.count !== 1 ? "s" : ""}`); if (msg.undoId) state.lastRenameUndoId = msg.undoId; } break; }
+        case "APPLY_RESULT": { showToast(`Applied ${msg.applied} fix(es), skipped ${msg.skipped}`); setLoading(true); sendMsg({ type: "ANALYZE_SELECTION" }); break; }
+        case "RESET_RESULT": { if (msg.ok) { showToast("Layer reset to snapshot"); setLoading(true); sendMsg({ type: "ANALYZE_SELECTION" }); } else showToast(msg.message || "Reset failed."); break; }
+        case "ACKNOWLEDGE_RESULT": { if (msg.ok) showToast("Marked as reviewed"); break; }
+        case "CHILD_ANNOTATED": { if (msg.ok) showToast(`Labeled: "${msg.label}"`); break; }
+        case "PENDING_RESULT": { if (msg.ok) showToast("Marked as pending"); break; }
+        case "KEY_SAVED": { showToast("API key saved"); break; }
+        case "SETTINGS_LOADED": { document.getElementById("threshold-input").value = msg.threshold; document.getElementById("threshold-value").textContent = parseFloat(msg.threshold).toFixed(2); document.getElementById("ai-model-select").value = msg.aiModel || "gpt-4o-mini"; const radio = document.querySelector(`input[name="ann-dest"][value="${msg.annotationDestination}"]`); if (radio) radio.checked = true; break; }
+        case "SETTINGS_SAVED": { showToast("Settings saved"); break; }
+        case "SCAN_PROGRESS": { setLoading(true, msg.message || "Scanning…"); break; }
+        case "SCAN_RESULTS": { setLoading(false); state.componentIndex = msg.results || []; renderComponentList(); const compBtn = document.querySelector('.tab-btn[data-tab="components"]'); if (compBtn && !compBtn.classList.contains("active")) compBtn.click(); break; }
+        case "COMPONENT_INDEX": { state.componentIndex = msg.index || []; renderComponentList(); break; }
+        case "SCAN_SKIPPED": { showToast(msg.message || "This layer cannot be analyzed."); break; }
+        case "SHOW_DIVE_IN_PROMPT": { hideResults(); setLoading(false); const diveCard = document.getElementById("dive-in-card"); diveCard.classList.add("visible"); document.getElementById("dive-in-header").textContent = `${msg.childCount} layers inside — select one to analyze`; diveCard.querySelectorAll(".dive-in-row").forEach(r => r.remove()); const diveIds = msg.childIds || []; const diveNames = msg.childNames || diveIds.map((_, i) => `Layer ${i + 1}`); diveIds.forEach((id, i) => { const row = document.createElement("div"); row.className = "dive-in-row"; row.innerHTML = `<span class="dive-in-name" title="${diveNames[i]}">${diveNames[i]}</span><button class="dive-in-analyze-btn">Analyze</button>`; row.querySelector(".dive-in-analyze-btn").addEventListener("click", () => { state.currentNodeId = id; state.currentNodeName = diveNames[i]; diveCard.classList.remove("visible"); setLoading(true, "Analyzing…"); sendMsg({ type: "ANALYZE_NODE_BY_ID", nodeId: id }); }); diveCard.appendChild(row); }); document.getElementById("analyze-btn").disabled = false; document.getElementById("analyze-btn").textContent = "Analyze container"; break; }
+        case "SHOW_SMART_TARGETS": { hideResults(); setLoading(false); const stCard = document.getElementById("dive-in-card"); stCard.classList.add("visible"); document.getElementById("dive-in-header").textContent = `Interactive components found inside "${msg.nodeName}"`; stCard.querySelectorAll(".dive-in-row").forEach(r => r.remove()); (msg.targets || []).forEach((t) => { const row = document.createElement("div"); row.className = "dive-in-row"; const badgeColor = t.score >= 50 ? "conf-high" : t.score >= 30 ? "conf-mid" : "conf-low"; row.innerHTML = `<span class="dive-in-name" title="${t.nodeName} (${t.reason})">${t.nodeName}</span><span id="role-confidence-chip" class="${badgeColor}" style="font-size:9px;padding:1px 6px;border-radius:8px;">${t.score}pts</span><span style="font-size:10px;color:var(--text-ter)">${t.width}×${t.height}</span><button class="dive-in-analyze-btn">Analyze</button>`; row.querySelector(".dive-in-analyze-btn").addEventListener("click", () => { state.currentNodeId = t.nodeId; state.currentNodeName = t.nodeName; stCard.classList.remove("visible"); setLoading(true, "Analyzing…"); sendMsg({ type: "ANALYZE_NODE_BY_ID", nodeId: t.nodeId }); }); stCard.appendChild(row); }); document.getElementById("analyze-btn").disabled = false; document.getElementById("analyze-btn").textContent = "Analyze entire container"; break; }
+        case "STORED_STATE_AVAILABLE": { showToast("Stored scan available for " + msg.nodeName); break; }
+        case "REFRESH_SUMMARY_BANNER": { break; }
+        case "DEBUG_FIX_COVERAGE_RESULT": { const out = document.getElementById("debug-output"); out.textContent = (msg.lines || []).join("\n"); out.style.display = "block"; break; }
+        case "ERROR": { setLoading(false); showToast("Error: " + (msg.message || "unknown")); break; }
+        default: console.warn("[accessGate UI] Unknown message:", msg.type);
+      }
+    };
+    </script>
+    </body>
+    </html>
+    

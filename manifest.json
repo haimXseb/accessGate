@@ -1,0 +1,16 @@
+{
+  "name": "accessGate",
+  "id": "c316512a-145a-4aff-9706-97919c824b09",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "editorType": [
+    "figma"
+  ],
+  "relaunchButtons": [
+    {
+      "command": "c316512a-145a-4aff-9706-97919c824b09",
+      "name": "accessGate"
+    }
+  ],
+  "ui": "ui.html"
+}
