@@ -1490,7 +1490,66 @@ const chk_IS_FIGMA_COMPONENT: CheckerFn = (node, _ctx) => {
     ERROR_COLOR_ONLY_VERIFY: "DESIGNER",
     COLOR_ONLY_DISABLED: "DESIGNER",
   };
-  
+
+  // Audience routing. DEVELOPER findings are pure semantic/ARIA annotations that the
+  // developer implements — they are auto-written into the layer's shared plugin data
+  // (the dev hand-off box) the moment a component is detected, and are NOT surfaced as
+  // issues for the designer. Everything else is designer-facing work and stays an issue.
+  const ISSUE_AUDIENCE: Record<string, "DEVELOPER" | "DESIGNER"> = {
+    ROLE_BUTTON_MISSING: "DEVELOPER",
+    ROLE_TEXTBOX_MISSING: "DEVELOPER",
+    ROLE_CHECKBOX_MISSING: "DEVELOPER",
+    ROLE_RADIOGROUP_MISSING: "DEVELOPER",
+    ROLE_COMBOBOX_MISSING: "DEVELOPER",
+    ROLE_DIALOG_MISSING: "DEVELOPER",
+    ARIA_MODAL_MISSING: "DEVELOPER",
+    ROLE_TABLIST_MISSING: "DEVELOPER",
+    ARIA_SELECTED_MISSING: "DEVELOPER",
+    ROLE_SLIDER_MISSING: "DEVELOPER",
+    SLIDER_ARIA_VALUE_MISSING: "DEVELOPER",
+    RATING_ROLE_MISSING: "DEVELOPER",
+    ROLE_SWITCH_MISSING: "DEVELOPER",
+    ARIA_CHECKED_MISSING: "DEVELOPER",
+    ARIA_EXPANDED_MISSING: "DEVELOPER",
+    ARIA_AUTOCOMPLETE_MISSING: "DEVELOPER",
+    ARIA_CONTROLS_MISSING: "DEVELOPER",
+    LISTBOX_ROLE_MISSING: "DEVELOPER",
+    ACCORDION_PANEL_REGION: "DEVELOPER",
+    TABS_NO_TAB_ITEMS: "DEVELOPER",
+    TABS_NO_TABPANEL: "DEVELOPER",
+    ROLE_RADIO_MISSING: "DEVELOPER",
+    STAR_MISSING_ARIA_LABEL: "DEVELOPER",
+  };
+  function issueAudience(code: string): "DEVELOPER" | "DESIGNER" { return ISSUE_AUDIENCE[code] ?? "DESIGNER"; }
+
+  // Short, human-readable label of the annotation each developer finding writes — shown
+  // as a summary above the dev hand-off box so the user can see what was auto-applied.
+  const DEV_ANNOTATION_LABEL: Record<string, string> = {
+    ROLE_BUTTON_MISSING: 'role="button"',
+    ROLE_TEXTBOX_MISSING: 'role="textbox"',
+    ROLE_CHECKBOX_MISSING: 'role="checkbox"',
+    ROLE_RADIOGROUP_MISSING: 'role="radiogroup"',
+    ROLE_COMBOBOX_MISSING: 'role="combobox"',
+    ROLE_DIALOG_MISSING: 'role="dialog"',
+    ARIA_MODAL_MISSING: 'aria-modal="true"',
+    ROLE_TABLIST_MISSING: 'role="tablist"',
+    ARIA_SELECTED_MISSING: "aria-selected",
+    ROLE_SLIDER_MISSING: 'role="slider"',
+    SLIDER_ARIA_VALUE_MISSING: "aria-valuenow / min / max",
+    RATING_ROLE_MISSING: 'role="group"',
+    ROLE_SWITCH_MISSING: 'role="switch"',
+    ARIA_CHECKED_MISSING: "aria-checked",
+    ARIA_EXPANDED_MISSING: "aria-expanded",
+    ARIA_AUTOCOMPLETE_MISSING: 'aria-autocomplete="list"',
+    ARIA_CONTROLS_MISSING: "aria-controls",
+    LISTBOX_ROLE_MISSING: 'role="listbox"',
+    ACCORDION_PANEL_REGION: 'role="region"',
+    TABS_NO_TAB_ITEMS: 'role="tablist"',
+    TABS_NO_TABPANEL: 'role="tabpanel" (note)',
+    ROLE_RADIO_MISSING: 'role="radio"',
+    STAR_MISSING_ARIA_LABEL: "aria-label",
+  };
+
   const FIGMA_AI_PROMPTS: Record<string, (node: SceneNode) => string> = {
     NON_COMPONENT_ELEMENT: (n) => `Layer "${n.name}" (ID: ${n.id}) is a plain Frame or Group, not a Figma Component. Please:\n1. Select this layer\n2. Right-click → "Create component" (or press ⌥⌘K / Alt+Ctrl+K)\n3. Add variant states: State=Default, State=Hover, State=Focus, State=Disabled\nThis is required so the A11y Shift plugin can annotate ARIA roles and states for developer handoff.`,
     MISSING_STATE_FOCUS: (n) => `Layer "${n.name}" (ID: ${n.id}) needs a Focus state variant. Add a variant named "State=Focus" showing a visible focus ring/outline around the component boundaries for keyboard navigation.`,
@@ -1813,6 +1872,8 @@ const chk_IS_FIGMA_COMPONENT: CheckerFn = (node, _ctx) => {
     CONTRAST_TEXT_FAIL: async ({ rootNode }) => { setA11yData(rootNode, "wcag-ref", "1.4.3"); setA11yData(rootNode, "contrast-flagged", "true"); figma.ui.postMessage({ type: "REFRESH_SUMMARY_BANNER" }); figma.notify("Contrast fix requires manual color adjustment — issue annotated for Dev Mode.", { timeout: 4000 }); },
     TABS_NO_TAB_ITEMS: async ({ rootNode }) => { setA11yData(rootNode, "aria-role", "tablist"); figma.ui.postMessage({ type: "REFRESH_SUMMARY_BANNER" }); },
     TABS_NO_TABPANEL: async ({ rootNode }) => { setA11yData(rootNode, "tab-panel-note", "Add role=tabpanel to the content panel"); figma.ui.postMessage({ type: "REFRESH_SUMMARY_BANNER" }); },
+    ROLE_RADIO_MISSING: async ({ rootNode }) => { setA11yData(rootNode, "aria-role", "radio"); figma.ui.postMessage({ type: "REFRESH_SUMMARY_BANNER" }); },
+    STAR_MISSING_ARIA_LABEL: async ({ rootNode }) => { if (!getA11yData(rootNode, "aria-label")) setA11yData(rootNode, "aria-label", rootNode.name || "Rating"); figma.ui.postMessage({ type: "REFRESH_SUMMARY_BANNER" }); },
     MISSING_FOCUS_RING: async ({ rootNode }) => {
       const target = rootNode as unknown as Record<string, unknown>;
       if (!target || typeof target.strokes === "undefined") { figma.notify("Node does not support strokes.", { error: true, timeout: 3000 }); return; }
@@ -1915,6 +1976,23 @@ const chk_IS_FIGMA_COMPONENT: CheckerFn = (node, _ctx) => {
     else if (issueCode === "NON_COMPONENT_ELEMENT") { const structId = `undo-${Date.now()}`; undoStack.push({ id: structId, issueCode, nodeId: params.rootNode.id, type: "structural" }); undoId = structId; }
     try { await handler(params); figma.commitUndo(); return { ok: true, undoId }; }
     catch (e) { return { ok: false, message: String(e) }; }
+  }
+
+  // Silently write every DEVELOPER-audience finding into the layer's shared plugin data
+  // (the developer hand-off box) and return the codes applied plus the designer-facing
+  // issues that remain. Runs automatically on detection — no notifications, one undo step.
+  async function autoAnnotateForDeveloper(root: SceneNode, issues: Issue[]): Promise<{ devApplied: string[]; designerIssues: Issue[] }> {
+    const devApplied: string[] = [];
+    const designerIssues: Issue[] = [];
+    for (const issue of issues) {
+      if (issueAudience(issue.code) !== "DEVELOPER") { designerIssues.push(issue); continue; }
+      const handler = AUTO_FIX_HANDLERS[issue.code];
+      if (!handler) { designerIssues.push(issue); continue; } // no way to annotate — keep it visible
+      try { await handler({ node: root, rootNode: root, issueCode: issue.code }); devApplied.push(issue.code); }
+      catch { designerIssues.push(issue); } // annotation failed — fall back to showing it
+    }
+    if (devApplied.length) figma.commitUndo();
+    return { devApplied, designerIssues };
   }
   
   // ═══════════════════════════════════════════════════════════════════════════════
@@ -2059,10 +2137,13 @@ const chk_IS_FIGMA_COMPONENT: CheckerFn = (node, _ctx) => {
           const ctx = await gatherContext(semanticRoot);
           const storedOverride = getA11yData(semanticRoot, "user-override-role");
           const role = storedOverride || snap.role;
-          const { issues, passedChecks, auditLog } = runMatrixChecks(role, semanticRoot, ctx);
-          enrichIssueFixMeta(issues, semanticRoot);
+          const { issues: allIssues, passedChecks, auditLog } = runMatrixChecks(role, semanticRoot, ctx);
+          enrichIssueFixMeta(allIssues, semanticRoot);
+          // Developer findings live in the dev hand-off box (already annotated) — keep only designer issues here.
+          const issues = allIssues.filter(i => issueAudience(i.code) !== "DEVELOPER");
           const codeSnippets = buildCodegenResults(semanticRoot);
-          figma.ui.postMessage({ type: "ANALYSIS_RESULTS", nodeId: semanticRoot.id, nodeName: semanticRoot.name, nodeType: semanticRoot.type, result: { role, confidence: 1.0, detectionPath: storedOverride ? "user-override" : "restored", signalDetails: [], signalScore: 100, needsVisionTiebreak: false, allScores: [], issues, passedChecks, auditLog, askQuestions: [], codeSnippets, restoredAt: snap.savedAt }, usedAI: false, usedVision: false, pendingDesignerCount: issues.filter(i => i.capability === "DESIGNER").length, estimatedTokens: 0 });
+          const devAnnotations = A11Y_KEYS.map(k => { const v = getA11yData(semanticRoot, k as string); return { code: k as string, label: v ? `${k}="${v}"` : "" }; }).filter(a => a.label);
+          figma.ui.postMessage({ type: "ANALYSIS_RESULTS", nodeId: semanticRoot.id, nodeName: semanticRoot.name, nodeType: semanticRoot.type, result: { role, confidence: 1.0, detectionPath: storedOverride ? "user-override" : "restored", signalDetails: [], signalScore: 100, needsVisionTiebreak: false, allScores: [], issues, passedChecks, auditLog, askQuestions: [], codeSnippets, restoredAt: snap.savedAt, devAnnotations }, usedAI: false, usedVision: false, pendingDesignerCount: issues.filter(i => i.capability === "DESIGNER").length, estimatedTokens: 0 });
         } catch { /**/ }
       })();
       return;
@@ -2104,8 +2185,11 @@ const chk_IS_FIGMA_COMPONENT: CheckerFn = (node, _ctx) => {
         if (visionRole && visionRole !== "unknown") { detection = { ...detection, role: visionRole, detectionPath: "vision-ai" }; usedVision = true; }
       }
     }
-    const { issues, passedChecks, auditLog } = runMatrixChecks(detection.role, root, ctx);
-    enrichIssueFixMeta(issues, root);
+    const { issues: allIssues, passedChecks, auditLog } = runMatrixChecks(detection.role, root, ctx);
+    enrichIssueFixMeta(allIssues, root);
+    // Route developer-facing findings straight into the dev hand-off box; keep only designer work as issues.
+    const { devApplied, designerIssues: issues } = await autoAnnotateForDeveloper(root, allIssues);
+    const devAnnotations = devApplied.map(code => ({ code, label: DEV_ANNOTATION_LABEL[code] ?? code }));
     if (apiKey && issues.length) await enrichIssuesWithTitles(issues, root, apiKey, model);
     saveA11ySnapshot(root, detection.role, issues);
     await updateComponentIndex({ nodeId: root.id, name: root.name, role: detection.role, totalIssues: issues.length, unresolvedIssues: issues.filter(i => i.capability !== "DESIGNER").length, lastScanned: Date.now() });
@@ -2139,7 +2223,7 @@ const chk_IS_FIGMA_COMPONENT: CheckerFn = (node, _ctx) => {
       if (hasChildren(node3)) { for (const child2 of node3.children) collectRenames(child2, role3, depth + 1); }
     }
     collectRenames(root, detection.role, 0);
-    figma.ui.postMessage({ type: "ANALYSIS_RESULTS", nodeId: root.id, nodeName: root.name, nodeType: root.type, result: { role: detection.role, confidence: detection.confidence, margin: detection.margin ?? 0, detectionPath: detection.detectionPath, signalDetails: detection.signalDetails, signalScore: detection.signalScore, needsVisionTiebreak: detection.needsVisionTiebreak, allScores: detection.allScores, issues, passedChecks, auditLog, askQuestions: [], codeSnippets, childItems, renameSuggestions }, usedAI, usedVision, pendingDesignerCount: issues.filter(i => i.capability === "DESIGNER").length, estimatedTokens: apiKey ? issues.length * 30 : 0 });
+    figma.ui.postMessage({ type: "ANALYSIS_RESULTS", nodeId: root.id, nodeName: root.name, nodeType: root.type, result: { role: detection.role, confidence: detection.confidence, margin: detection.margin ?? 0, detectionPath: detection.detectionPath, signalDetails: detection.signalDetails, signalScore: detection.signalScore, needsVisionTiebreak: detection.needsVisionTiebreak, allScores: detection.allScores, issues, passedChecks, auditLog, askQuestions: [], codeSnippets, childItems, renameSuggestions, devAnnotations }, usedAI, usedVision, pendingDesignerCount: issues.filter(i => i.capability === "DESIGNER").length, estimatedTokens: apiKey ? issues.length * 30 : 0 });
   }
   
   figma.ui.onmessage = async (msg: IncomingMsg) => {
@@ -2169,7 +2253,7 @@ const chk_IS_FIGMA_COMPONENT: CheckerFn = (node, _ctx) => {
       case "OVERRIDE_ROLE": { const node = await safeGetNode(String(msg.nodeId)) as SceneNode | null; if (!node) break; setA11yData(node, "user-override-role", String(msg.role)); figma.currentPage.selection = [node]; await runAnalysis(node); break; }
       case "CLEAR_OVERRIDE": { const node = await safeGetNode(String(msg.nodeId)) as SceneNode | null; if (!node) break; setA11yData(node, "user-override-role", ""); figma.currentPage.selection = [node]; await runAnalysis(node); break; }
       case "REQUEST_VISION_AI": { const sel = figma.currentPage.selection; if (!sel.length) { figma.ui.postMessage({ type: "ERROR", message: "No layer selected." }); break; } const apiKey2 = (await figma.clientStorage.getAsync("openai-api-key") ?? "") as string; if (!apiKey2) { figma.ui.postMessage({ type: "ERROR", message: "No OpenAI API key — add one in Settings to use Vision AI." }); break; } const vRoot = getSemanticRoot(sel[0]); figma.ui.postMessage({ type: "AI_LOADING", phase: "vision" }); const vRole = await classifyWithVision(vRoot, apiKey2); if (vRole && vRole !== "unknown") { setA11yData(vRoot, "user-override-role", vRole); await runAnalysis(vRoot); } else { figma.ui.postMessage({ type: "ERROR", message: "Vision AI could not classify this component." }); } break; }
-      case "SCAN_FRAME": { const sel = figma.currentPage.selection; if (!sel.length) { figma.ui.postMessage({ type: "ERROR", message: "Select a frame first." }); break; } const frame = sel[0]; if (!hasChildren(frame)) { figma.ui.postMessage({ type: "ERROR", message: "Selected layer has no children to scan." }); break; } await ensurePageLoaded(figma.currentPage); const allTextNodes = figma.currentPage.findAllWithCriteria({ types: ["TEXT"] }) as TextNode[]; const candidates = collectScanCandidates(frame, 5); if (!candidates.length) { figma.ui.postMessage({ type: "ERROR", message: "No components found in this frame." }); break; } figma.ui.postMessage({ type: "SCAN_PROGRESS", message: `Found ${candidates.length} components…` }); const results: IndexEntry[] = []; for (let i = 0; i < candidates.length; i++) { const c = candidates[i]; figma.ui.postMessage({ type: "SCAN_PROGRESS", message: `${i + 1}/${candidates.length}: ${c.name}` }); const ctx = await gatherContext(c); ctx.nearbyText = await (async () => { if (!hasPosition(c) || !hasSize(c)) return ""; const { x: nx, y: ny, width: nw, height: nh } = c; return allTextNodes.filter(t => { if (t.id === c.id) return false; const dx = Math.max(0, Math.max(nx, t.x) - Math.min(nx + nw, t.x + t.width)); const dy = Math.max(0, Math.max(ny, t.y) - Math.min(ny + nh, t.y + t.height)); return Math.sqrt(dx * dx + dy * dy) < 200; }).map(t => t.characters).join(" "); })(); const detection2 = detectComponent(ctx, c); const { issues: issues2 } = runMatrixChecks(detection2.role, c, ctx); enrichIssueFixMeta(issues2, c); saveA11ySnapshot(c, detection2.role, issues2); results.push({ nodeId: c.id, name: c.name, role: detection2.role, totalIssues: issues2.length, unresolvedIssues: issues2.filter(iss => iss.capability !== "DESIGNER").length, lastScanned: Date.now() }); } const index2 = ((await figma.clientStorage.getAsync("component-index")) ?? []) as IndexEntry[]; for (const entry of results) { const idx3 = index2.findIndex(e => e.nodeId === entry.nodeId); if (idx3 >= 0) index2[idx3] = entry; else index2.push(entry); } await figma.clientStorage.setAsync("component-index", index2); const totalHigh = results.filter(r => r.unresolvedIssues > 0).length; figma.ui.postMessage({ type: "SCAN_RESULTS", results, totalHigh, error: null }); break; }
+      case "SCAN_FRAME": { const sel = figma.currentPage.selection; if (!sel.length) { figma.ui.postMessage({ type: "ERROR", message: "Select a frame first." }); break; } const frame = sel[0]; if (!hasChildren(frame)) { figma.ui.postMessage({ type: "ERROR", message: "Selected layer has no children to scan." }); break; } await ensurePageLoaded(figma.currentPage); const allTextNodes = figma.currentPage.findAllWithCriteria({ types: ["TEXT"] }) as TextNode[]; const candidates = collectScanCandidates(frame, 5); if (!candidates.length) { figma.ui.postMessage({ type: "ERROR", message: "No components found in this frame." }); break; } figma.ui.postMessage({ type: "SCAN_PROGRESS", message: `Found ${candidates.length} components…` }); const results: IndexEntry[] = []; for (let i = 0; i < candidates.length; i++) { const c = candidates[i]; figma.ui.postMessage({ type: "SCAN_PROGRESS", message: `${i + 1}/${candidates.length}: ${c.name}` }); const ctx = await gatherContext(c); ctx.nearbyText = await (async () => { if (!hasPosition(c) || !hasSize(c)) return ""; const { x: nx, y: ny, width: nw, height: nh } = c; return allTextNodes.filter(t => { if (t.id === c.id) return false; const dx = Math.max(0, Math.max(nx, t.x) - Math.min(nx + nw, t.x + t.width)); const dy = Math.max(0, Math.max(ny, t.y) - Math.min(ny + nh, t.y + t.height)); return Math.sqrt(dx * dx + dy * dy) < 200; }).map(t => t.characters).join(" "); })(); const detection2 = detectComponent(ctx, c); const { issues: allIssues2 } = runMatrixChecks(detection2.role, c, ctx); enrichIssueFixMeta(allIssues2, c); const { designerIssues: issues2 } = await autoAnnotateForDeveloper(c, allIssues2); saveA11ySnapshot(c, detection2.role, issues2); results.push({ nodeId: c.id, name: c.name, role: detection2.role, totalIssues: issues2.length, unresolvedIssues: issues2.filter(iss => iss.capability !== "DESIGNER").length, lastScanned: Date.now() }); } const index2 = ((await figma.clientStorage.getAsync("component-index")) ?? []) as IndexEntry[]; for (const entry of results) { const idx3 = index2.findIndex(e => e.nodeId === entry.nodeId); if (idx3 >= 0) index2[idx3] = entry; else index2.push(entry); } await figma.clientStorage.setAsync("component-index", index2); const totalHigh = results.filter(r => r.unresolvedIssues > 0).length; figma.ui.postMessage({ type: "SCAN_RESULTS", results, totalHigh, error: null }); break; }
       case "SAVE_LAST_SCAN": { const node = await safeGetNode(String(msg.nodeId)) as SceneNode | null; if (node && msg.snapshot) { try { node.setPluginData(LAST_SCAN_KEY, JSON.stringify(msg.snapshot)); } catch { /**/ } } break; }
       case "GET_STORED_STATE": { const node = await safeGetNode(String(msg.nodeId)) as SceneNode | null; if (!node) { figma.ui.postMessage({ type: "STORED_STATE", nodeId: msg.nodeId, snapshot: null, missing: true }); break; } try { const raw = node.getPluginData(LAST_SCAN_KEY); if (!raw) { figma.ui.postMessage({ type: "STORED_STATE", nodeId: msg.nodeId, snapshot: null, missing: true }); break; } figma.ui.postMessage({ type: "STORED_STATE", nodeId: String(msg.nodeId), snapshot: JSON.parse(raw), missing: false }); } catch { figma.ui.postMessage({ type: "STORED_STATE", nodeId: msg.nodeId, snapshot: null, missing: true }); } break; }
       case "DIVE_IN_SELECT": { const node = await safeGetNode(String(msg.nodeId)) as SceneNode | null; if (node) { figma.currentPage.selection = [node]; figma.viewport.scrollAndZoomIntoView([node]); } break; }
